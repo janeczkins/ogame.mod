@@ -2919,8 +2919,17 @@ func (b *OGame) getCachedLfBonuses() (out ogame.LfBonuses, err error) {
 }
 
 func (b *OGame) getLfBonuses() (out ogame.LfBonuses, err error) {
-	page, err := getPage[parser.LfBonusesPage](b)
+	page, err := getPage[parser.LfBonusesPage](b, SkipRetry)
 	if err != nil {
+		if errors.Is(err, ogame.ErrNotLogged) {
+			// Accounts without unlocked Lifeforms return "page not found" on lfbonuses,
+			// which detectLoggedOut misclassifies as ErrNotLogged. Verify against Overview.
+			if _, overviewErr := getPage[parser.OverviewPage](b, SkipRetry); overviewErr == nil {
+				b.isConnectedAtom.Store(true)
+				b.cache.lfBonuses = &out
+				return out, nil
+			}
+		}
 		return
 	}
 	bonuses, err := page.ExtractLfBonuses()
